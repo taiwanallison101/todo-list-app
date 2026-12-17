@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="現代化純前端 Todo List 待辦事項應用，支援新增（含未完成／辦理中／已完成狀態）、狀態切換、篩選、刪除、語音輸入與 localStorage 本機儲存。" />
+  <title>待辦事項 | Todo List</title>
+  <link rel="stylesheet" href="style.css?v=7" />
+  <!-- 使用 defer 確保 DOM 解析完成後才執行腳本，同時相容本機 file:// 與 HTTP 伺服器開啟 -->
+  <script defer src="app.js?v=7"></script>
+</head>
+<body>
+  <main class="app-shell">
+    <section class="todo-card" aria-labelledby="app-title">
+      <!-- 頁首：標題與今日日期 -->
+      <header class="app-header">
+        <div class="header-text">
+          <h1 id="app-title" class="app-title">待辦事項</h1>
+          <p id="current-date" class="app-date" aria-live="off"></p>
+        </div>
+        <div class="progress-pill" aria-live="polite">
+          <span id="header-summary">尚無任務</span>
+        </div>
+      </header>
+
+      <!-- 新增待辦表單：原生支援按 Enter 與點擊按鈕送出，並可指定初始狀態 -->
+      <form id="todo-form" class="todo-form" novalidate>
+        <label for="todo-input" class="sr-only">輸入新的待辦事項</label>
+        <div class="input-group">
+          <input
+            id="todo-input"
+            class="todo-input"
+            type="text"
+            name="todo"
+            placeholder="輸入待辦事項，按 Enter 或點擊新增..."
+            autocomplete="off"
+            maxlength="200"
+            aria-describedby="form-feedback"
+          />
+          <button type="submit" id="add-btn" class="add-btn">
+            <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 4.5V15.5M4.5 10H15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            <span>新增</span>
+          </button>
+        </div>
+
+        <!-- 新增事項的狀態選項：未完成（預設）／辦理中／已完成 -->
+        <fieldset class="status-picker" aria-label="新增待辦事項的初始狀態">
+          <legend class="status-picker-legend">狀態選項</legend>
+          <div class="status-options">
+            <label class="status-option">
+              <input type="radio" name="todo-status" value="pending" checked />
+              <span class="status-option-pill status-option-pill--pending">
+                <span class="status-dot" aria-hidden="true"></span>
+                未完成
+              </span>
+            </label>
+            <label class="status-option">
+              <input type="radio" name="todo-status" value="in-progress" />
+              <span class="status-option-pill status-option-pill--in-progress">
+                <span class="status-dot" aria-hidden="true"></span>
+                辦理中
+              </span>
+            </label>
+            <label class="status-option">
+              <input type="radio" name="todo-status" value="completed" />
+              <span class="status-option-pill status-option-pill--completed">
+                <span class="status-dot" aria-hidden="true"></span>
+                已完成
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <!-- 單一連續語音控制區：一次開啟授權後即可連續進行新增與刪除 -->
+        <div class="voice-controls">
+          <button
+            type="button"
+            id="voice-toggle-btn"
+            class="voice-btn"
+            aria-pressed="false"
+            aria-describedby="voice-hint"
+          >
+            <svg class="voice-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="7" y="2.75" width="6" height="9.5" rx="3" stroke="currentColor" stroke-width="1.6" />
+              <path d="M4.5 9.75C4.5 12.7876 6.96243 15.25 10 15.25C13.0376 15.25 15.5 12.7876 15.5 9.75M10 15.25V17.75M7.5 17.75H12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+            <span id="voice-btn-label" class="voice-btn-label">開啟語音模式（連續新增／刪除）</span>
+          </button>
+          <p id="voice-hint" class="voice-hint">
+            授權一次後持續聆聽：說事項或「新增 …」新增；說「把 … 改為辦理中／已完成／未完成」或「顯示辦理中」控制狀態與篩選；說「刪除 …／刪除已完成的事項」刪除；說「停止語音」關閉。
+          </p>
+        </div>
+
+        <!-- 本機 file:// 開啟時的權限提示（僅於 file:// 協議顯示） -->
+        <p id="voice-origin-tip" class="voice-origin-tip" hidden>
+          提示：目前以本機檔案（file://）開啟，單次開啟語音後可連續新增／刪除不需重複授權；若希望重新整理後也永久記住授權，請改以 http://localhost 開啟。
+        </p>
+
+        <!-- 語音聆聽即時狀態列 -->
+        <div id="voice-status" class="voice-status" role="status" aria-live="polite" hidden>
+          <span class="voice-pulse" aria-hidden="true"></span>
+          <span id="voice-status-text" class="voice-status-text"></span>
+        </div>
+
+        <p id="form-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+      </form>
+
+      <!-- 篩選列：全部 / 未完成 / 辦理中 / 已完成 -->
+      <nav class="filter-bar" aria-label="篩選待辦事項">
+        <div class="filter-group" role="group" aria-label="狀態篩選">
+          <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">
+            全部 <span class="count-badge" id="count-all">0</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="pending" aria-pressed="false">
+            未完成 <span class="count-badge" id="count-pending">0</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="in-progress" aria-pressed="false">
+            辦理中 <span class="count-badge" id="count-in-progress">0</span>
+          </button>
+          <button type="button" class="filter-btn" data-filter="completed" aria-pressed="false">
+            已完成 <span class="count-badge" id="count-completed">0</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- 待辦事項清單區域 -->
+      <section class="list-section" aria-label="待辦事項清單">
+        <ul id="todo-list" class="todo-list"></ul>
+
+        <!-- 清單為空時的引導狀態 -->
+        <div id="empty-state" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48" fill="none">
+              <rect x="8" y="8" width="32" height="32" rx="10" stroke="currentColor" stroke-width="2.2" />
+              <path d="M17.5 24.5L22 29L31 19.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <p id="empty-state-title" class="empty-title">目前還沒有待辦事項</p>
+          <p id="empty-state-desc" class="empty-desc">在上方輸入框寫下今天想完成的事情吧！</p>
+        </div>
+      </section>
+
+      <!-- 頁尾：剩餘數量統計與清除已完成按鈕 -->
+      <footer class="app-footer">
+        <p id="remaining-count" class="remaining-count">尚有 0 項未完成</p>
+        <button type="button" id="clear-completed-btn" class="clear-btn" hidden>
+          清除已完成
+        </button>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>
